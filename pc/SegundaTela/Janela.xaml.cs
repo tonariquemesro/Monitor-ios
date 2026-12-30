@@ -37,7 +37,7 @@ public partial class Janela : Window
         menu.Items.Add("Sair", null, (_, _) => Sair());
         _bandeja = new Forms.NotifyIcon
         {
-            Icon = System.Drawing.SystemIcons.Application, Text = "SegundaTela", Visible = true, ContextMenuStrip = menu,
+            Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!), Text = "SegundaTela", Visible = true, ContextMenuStrip = menu,
         };
         _bandeja.DoubleClick += (_, _) => Mostrar();
 

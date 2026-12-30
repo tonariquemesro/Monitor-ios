@@ -1,4 +1,6 @@
-"""Desenha o icone do app em ipad/Imagens.xcassets. Para usar outra imagem, troque icone.png por um PNG 1024x1024 sem transparencia."""
+"""Desenha o icone do app (ipad/Imagens.xcassets) e do programa do PC (pc/SegundaTela/icone.ico).
+
+Para usar outra imagem no app, troque icone.png por um PNG 1024x1024 sem transparencia."""
 import json, pathlib
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -42,11 +44,23 @@ area = degrade(400 * F, (46, 220, 255), (74, 84, 255))
 tela.paste(area, (473 * F, 390 * F))
 img.paste(tela, mask=m)
 
-pasta = pathlib.Path(__file__).parent.parent / "ipad/Imagens.xcassets"
+raiz = pathlib.Path(__file__).parent.parent
+pasta = raiz / "ipad/Imagens.xcassets"
 icone = pasta / "AppIcon.appiconset"
 icone.mkdir(parents=True, exist_ok=True)
 info = {"author": "xcode", "version": 1}
-img.resize((L, L), Image.LANCZOS).save(icone / "icone.png", optimize=True)
+final = img.resize((L, L), Image.LANCZOS)
+final.save(icone / "icone.png", optimize=True)
+
+# O iPhone arredonda os cantos sozinho; no Windows eles precisam vir arredondados.
+# O desenho e aproximado porque o icone do Windows chega a 16 pixels.
+m = Image.new("L", (n, n), 0)
+ImageDraw.Draw(m).rounded_rectangle([0, 0, n - 1, n - 1], 190 * F, fill=255)
+z = 76  # corta a borda vazia
+pc = final.crop((z, z, L - z, L - z)).resize((L, L), Image.LANCZOS).convert("RGBA")
+pc.putalpha(m.resize((L, L), Image.LANCZOS))
+tamanhos = (16, 20, 24, 32, 40, 48, 64, 128, 256)
+pc.save(raiz / "pc/SegundaTela/icone.ico", sizes=[(t, t) for t in tamanhos])
 (pasta / "Contents.json").write_text(json.dumps({"info": info}, indent=2) + "\n")
 (icone / "Contents.json").write_text(json.dumps(
     {"images": [{"filename": "icone.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"}], "info": info}, indent=2) + "\n")
