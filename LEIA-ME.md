@@ -13,11 +13,12 @@ O PC precisa do suporte da Apple para cabo USB, que vem com o iTunes ou com o ap
 
 ## Instalar no iPhone ou iPad
 
-O app só pode ser compilado em um Mac. O arquivo `.github/workflows/ipad.yml` faz isso em um Mac na nuvem do GitHub.
+O app só pode ser compilado em um Mac. Dois serviços na nuvem fazem isso a partir do repositório no GitHub:
+o [Codemagic](https://codemagic.io) (`codemagic.yaml`) e o GitHub Actions (`.github/workflows/ipad.yml`).
 
-1. Envie este projeto para um repositório no GitHub.
-2. Na aba **Actions**, abra a última execução de "App do iPhone e iPad" e baixe `SegundaTela-ipa`.
-3. Instale o Sideloadly no PC, ligue o aparelho pelo cabo, arraste o arquivo `.ipa` e entre com o seu Apple ID.
+1. No Codemagic, abra o projeto e clique em **Start new build**.
+2. Quando terminar, baixe `SegundaTela.ipa` em **Artifacts**.
+3. Abra o [Impactor](https://github.com/khcrysalis/Impactor) no PC, ligue o aparelho pelo cabo, escolha o arquivo `.ipa` e entre com o seu Apple ID.
 4. No aparelho, ative **Ajustes > Privacidade e Segurança > Modo de Desenvolvedor** e reinicie.
 5. Em **Ajustes > Geral > VPN e Gerenciamento de Dispositivo**, confie no seu Apple ID.
 
@@ -41,6 +42,9 @@ USB-C do tipo UVC: ligue o HDMI do PC na placa, a placa no iPad, e toque em **Us
 Nesse modo o Windows vê um monitor comum e o programa do PC não é usado. A taxa máxima é a da placa, e não há toque.
 
 ## Problemas
+
+**A internet do PC para ao ligar o iPhone.** O Windows pode preferir a internet do iPhone ao Wi-Fi.
+Desligue o Acesso Pessoal no iPhone ou, no Windows, desative o adaptador "Apple Mobile Device Ethernet".
 
 O registro fica em `%APPDATA%\SegundaTela\log.txt`.
 
