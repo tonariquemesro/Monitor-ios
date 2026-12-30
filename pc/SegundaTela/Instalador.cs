@@ -20,6 +20,7 @@ sealed partial class Instalador(Action<string> avisar)
 
     [LibraryImport("user32")] private static partial int SetForegroundWindow(nint h);
     [LibraryImport("user32")] private static partial int ShowWindow(nint h, int modo);
+    [LibraryImport("user32")] private static partial int PostMessageW(nint h, uint m, nint w, nint l);
 
     /// Devolve quando o app vence em cada aparelho instalado, e os que falharam, com o motivo.
     public (Dictionary<string, DateTime> feitos, List<string> falhas) Rodar(CancellationToken ct)
@@ -33,6 +34,8 @@ sealed partial class Instalador(Action<string> avisar)
         p ??= Process.Start(new ProcessStartInfo(Iloader) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(Iloader)! })!;
         _processo = p.Id;
         _janela = Esperar(AcharJanela, 30, ct) ?? throw new Falha("O iloader não abriu.");
+        // Uma tentativa interrompida pode ter deixado a janela de arquivos aberta.
+        if (CampoArquivo() != null) Esperar(() => { BotaoDialogo("2"); return CampoArquivo() is null ? this : null; }, 10, ct);
         if (Esperar(() => Botao(n => n == "Import IPA"), 30, ct) is null) throw new Falha("Não reconheci a tela do iloader. Ele precisa estar em inglês.");
         Fechar();
 
@@ -46,6 +49,11 @@ sealed partial class Instalador(Action<string> avisar)
         foreach (var nome in nomes)
         {
             try { feitos[nome] = InstalarEm(nome, ct); }
+            catch (Exception e) when (e is ElementNotAvailableException or COMException or InvalidOperationException)
+            {
+                Registro.Escrever(e.ToString());
+                falhas.Add($"{nome}: a tela do iloader mudou no meio. Clique em Instalar de novo");
+            }
             catch (Falha f) { Registro.Escrever($"Instalacao em {nome}: {f.Message}"); falhas.Add($"{nome}: {f.Message}"); }
         }
         if (abri && falhas.Count == 0) p.CloseMainWindow();
@@ -101,12 +109,9 @@ sealed partial class Instalador(Action<string> avisar)
         }
 
         Apertar(Botao(n => n == "Import IPA") ?? throw new Falha("não achei o botão Import IPA"));
-        var campo = Esperar(CampoArquivo, 15, ct) ?? throw new Falha("a janela de escolher o arquivo não abriu");
-        ((ValuePattern)campo.GetCurrentPattern(ValuePattern.Pattern)).SetValue(Ipa);
-        var dialogo = Dialogos().First();
-        Apertar(dialogo.FindFirst(TreeScope.Children, new AndCondition(
-            new PropertyCondition(AutomationElement.AutomationIdProperty, "1"),
-            new NotCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)))) ?? throw new Falha("não achei o botão Abrir"));
+        if (Esperar(CampoArquivo, 15, ct) is null) throw new Falha("a janela de escolher o arquivo não abriu");
+        // A janela aparece antes de estar pronta: repete ate ela aceitar o arquivo e fechar.
+        if (Esperar(() => EscolherArquivo() ? this : null, 20, ct) is null) throw new Falha("a janela de escolher o arquivo não respondeu");
 
         Dizer($"Instalando no {nome}");
         string? fim = null;
@@ -132,6 +137,28 @@ sealed partial class Instalador(Action<string> avisar)
         Registro.Escrever("iloader: " + string.Join(" | ", Textos().TakeLast(12)));
         Fechar();
         throw new Falha(fim is null ? "demorou demais" : "a instalação falhou. O motivo está no arquivo log.txt");
+    }
+
+    /// Preenche o caminho e aperta Abrir. Devolve verdadeiro quando a janela ja fechou.
+    bool EscolherArquivo()
+    {
+        if (CampoArquivo() is not { } campo) return true;
+        var valor = (ValuePattern)campo.GetCurrentPattern(ValuePattern.Pattern);
+        if (valor.Current.Value != Ipa) { valor.SetValue(Ipa); return false; }
+        BotaoDialogo("1");
+        return false;
+    }
+
+    /// Aperta um botao padrao da janela de arquivos (1 = Abrir, 2 = Cancelar).
+    void BotaoDialogo(string id)
+    {
+        foreach (var d in Dialogos())
+            foreach (AutomationElement b in d.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.AutomationIdProperty, id)))
+                if (b.Current.NativeWindowHandle != 0 && b.Current.ClassName == "Button")
+                {
+                    PostMessageW(b.Current.NativeWindowHandle, 0xF5 /* BM_CLICK */, 0, 0);
+                    return;
+                }
     }
 
     /// A autorizacao da Apple traz a data exata. Ela so existe na pasta temporaria do iloader enquanto ele instala.
