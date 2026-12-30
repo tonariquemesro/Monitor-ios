@@ -16,6 +16,8 @@ public partial class Janela : Window
     readonly Forms.NotifyIcon _bandeja;
     readonly Task _tarefa;
     readonly bool _pronta;
+    readonly System.Windows.Threading.DispatcherTimer _lembrete = new() { Interval = TimeSpan.FromMinutes(10) };
+    DateTime _lembrado;
     bool _saindo;
 
     public Janela(bool minimizado)
@@ -30,6 +32,7 @@ public partial class Janela : Window
         using (var k = Registry.CurrentUser.OpenSubKey(ChaveInicio)) KIniciar.IsChecked = k?.GetValue("SegundaTela") != null;
         CPosicao.IsEnabled = CTamanho.IsEnabled = !_pref.Espelhar;
         AtualizarPainelDriver();
+        MostrarValidade();
         _pronta = true;
 
         var menu = new Forms.ContextMenuStrip();
@@ -40,6 +43,9 @@ public partial class Janela : Window
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!), Text = "SegundaTela", Visible = true, ContextMenuStrip = menu,
         };
         _bandeja.DoubleClick += (_, _) => Mostrar();
+        _bandeja.BalloonTipClicked += (_, _) => Mostrar();
+        _lembrete.Tick += (_, _) => Lembrar();
+        _lembrete.Start();
 
         _sessao = new Sessao(_pref);
         _sessao.AoMudar += e => Dispatcher.BeginInvoke(() => MostrarEstado(e));
@@ -113,6 +119,46 @@ public partial class Janela : Window
         AtualizarPainelDriver();
         if (ok) _sessao.Reiniciar();
         else MessageBox.Show(this, texto, "Driver de monitor virtual", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    void MostrarValidade() => Validade.Text = _pref.Vencimentos.Count == 0
+        ? "Ligue o iPhone, o iPad ou os dois no cabo, desbloqueie e clique em Instalar."
+        : string.Join("\n", _pref.Vencimentos.OrderBy(i => i.Value).Select(i => i.Value < DateTime.Now
+            ? $"{i.Key}: venceu em {i.Value:dd/MM}. Ligue no cabo e clique em Instalar."
+            : $"{i.Key}: funciona até {i.Value:dd/MM 'às' HH:mm}."));
+
+    /// Avisa uma vez por dia quando faltar menos de um dia e meio para o app vencer.
+    void Lembrar()
+    {
+        if (BotaoInstalar.IsEnabled) MostrarValidade();
+        if (_lembrado.Date == DateTime.Today) return;
+        var perto = _pref.Vencimentos.Where(i => i.Value < DateTime.Now.AddHours(36)).Select(i => i.Key).ToList();
+        if (perto.Count == 0) return;
+        _lembrado = DateTime.Now;
+        _bandeja.ShowBalloonTip(8000, "Hora de renovar o app", $"Ligue no cabo: {string.Join(" e ", perto)}. Depois clique em Instalar no SegundaTela.", Forms.ToolTipIcon.Info);
+    }
+
+    async void InstalarApp(object sender, RoutedEventArgs e)
+    {
+        BotaoInstalar.IsEnabled = false;
+        BotaoInstalar.Content = "Instalando";
+        string fim;
+        try
+        {
+            var robo = new Instalador(t => Dispatcher.BeginInvoke(() => Validade.Text = t));
+            var (feitos, falhas) = await Task.Run(() => robo.Rodar(_fim.Token));
+            foreach (var (nome, vence) in feitos) _pref.Vencimentos[nome] = vence;
+            if (feitos.Count > 0) _pref.Salvar();
+            fim = falhas.Count == 0 ? "" : "Não consegui instalar em " + string.Join(". ", falhas) + ".";
+        }
+        catch (Instalador.Falha f) { fim = f.Message; }
+        catch (OperationCanceledException) { return; }
+        catch (Exception x) { Registro.Escrever(x.ToString()); fim = "Algo deu errado: " + x.Message; }
+        BotaoInstalar.IsEnabled = true;
+        BotaoInstalar.Content = "Instalar";
+        MostrarValidade();
+        if (fim != "") Validade.Text = fim;
+        Mostrar();
     }
 
     void Mostrar() { Show(); WindowState = WindowState.Normal; Activate(); }

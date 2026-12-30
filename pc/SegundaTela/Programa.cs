@@ -22,6 +22,19 @@ static class Programa
             return Animacao.Rodar(args.Contains("--virtual"), args.Contains("--toque"), int.Parse(Valor("--segundos") ?? "10"));
         }
 
+        // Para testar o instalador sem a janela.
+        if (args.Contains("--instalar-app"))
+        {
+            Registro.NoConsole = true;
+            try
+            {
+                var (feitos, falhas) = new Instalador(_ => { }).Rodar(CancellationToken.None);
+                Registro.Escrever($"Feitos: {string.Join(", ", feitos.Keys)}. Falhas: {string.Join("; ", falhas)}");
+                return falhas.Count;
+            }
+            catch (Instalador.Falha f) { Registro.Escrever(f.Message); return 1; }
+        }
+
         using var unico = new Mutex(true, @"Local\SegundaTela", out bool primeiro);
         if (!primeiro) return 0;
         var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };

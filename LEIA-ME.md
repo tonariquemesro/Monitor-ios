@@ -22,7 +22,13 @@ o [Codemagic](https://codemagic.io) (`codemagic.yaml`) e o GitHub Actions (`.git
 4. No aparelho, ative **Ajustes > Privacidade e Segurança > Modo de Desenvolvedor** e reinicie.
 5. Em **Ajustes > Geral > VPN e Gerenciamento de Dispositivo**, confie no seu Apple ID.
 
-Com Apple ID grátis, o app vence em 7 dias. Repita o passo 3 para renovar.
+### Renovar toda semana
+
+Com Apple ID grátis, o app vence em 7 dias. Ligue o iPhone, o iPad ou os dois no cabo, desbloqueie e clique em **Instalar** na janela
+do SegundaTela. Ele opera o iloader sozinho e mostra até quando o app funciona. Um aviso aparece perto do relógio quando estiver para vencer.
+
+O botão precisa do iloader em inglês com o login salvo (**Save Credentials**). A Apple pode pedir o código de 6 números de vez em quando.
+Num aparelho novo, os passos 4 e 5 continuam sendo feitos nele.
 
 ## Usar
 

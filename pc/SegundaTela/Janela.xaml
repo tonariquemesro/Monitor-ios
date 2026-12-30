@@ -48,5 +48,10 @@
 
     <CheckBox x:Name="KToque" Margin="0,14,0,0" Content="Usar toque e Apple Pencil para controlar o PC" Click="Mudou"/>
     <CheckBox x:Name="KIniciar" Margin="0,8,0,0" Content="Abrir junto com o Windows" Click="MudouInicio"/>
+
+    <Separator Margin="0,20,0,16"/>
+    <TextBlock FontWeight="SemiBold" Text="App no iPhone e no iPad"/>
+    <TextBlock x:Name="Validade" Margin="0,4,0,0" TextWrapping="Wrap" Opacity="0.8" AutomationProperties.LiveSetting="Polite"/>
+    <Button x:Name="BotaoInstalar" Margin="0,12,0,0" Padding="16,8" Content="Instalar" Click="InstalarApp"/>
   </StackPanel>
 </Window>

@@ -35,6 +35,8 @@ sealed class Preferencias
     /// Tamanho dos textos no aparelho, em %.
     public int Tamanho { get; set; } = 200;
     public bool AceitarToque { get; set; } = true;
+    /// Quando o app vence em cada aparelho.
+    public Dictionary<string, DateTime> Vencimentos { get; set; } = [];
 
     static string Caminho => Path.Combine(Registro.Pasta, "config.json");
 
