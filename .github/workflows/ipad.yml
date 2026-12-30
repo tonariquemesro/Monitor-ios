@@ -3,11 +3,14 @@ on:
   push:
     paths: ["ipad/**", "ferramentas/simular_pc.py", ".github/workflows/ipad.yml"]
   workflow_dispatch:
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   ipa:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -17,14 +20,15 @@ jobs:
         run: |
           cd ipad
           xcodebuild -project SegundaTela.xcodeproj -scheme SegundaTela -configuration Release \
-            -sdk iphoneos -destination generic/platform=iOS -derivedDataPath saida CODE_SIGNING_ALLOWED=NO build
+            -sdk iphoneos -destination generic/platform=iOS -derivedDataPath saida CODE_SIGNING_ALLOWED=NO build > log.txt 2>&1 \
+            || { grep -E "error:" log.txt | sort -u | head -9 | sed "s/^/::error::/"; tail -40 log.txt; exit 1; }
           mkdir Payload && cp -R saida/Build/Products/Release-iphoneos/SegundaTela.app Payload/
           zip -qry SegundaTela.ipa Payload
       - uses: actions/upload-artifact@v4
         with: { name: SegundaTela-ipa, path: ipad/SegundaTela.ipa, if-no-files-found: error }
 
   simulador:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -40,13 +44,17 @@ jobs:
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for r in json.load(sys.stdin)['devices'].values() for d in r if '${{ matrix.aparelho }}' in d['name']][-1])")
           xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID"
           xcodebuild -project SegundaTela.xcodeproj -scheme SegundaTela -configuration Debug \
-            -destination "id=$ID" -derivedDataPath saida CODE_SIGNING_ALLOWED=NO build
+            -destination "id=$ID" -derivedDataPath saida CODE_SIGNING_ALLOWED=NO build > log.txt 2>&1 \
+            || { grep -E "error:" log.txt | sort -u | head -9 | sed "s/^/::error::/"; tail -40 log.txt; exit 1; }
           xcrun simctl install "$ID" saida/Build/Products/Debug-iphonesimulator/SegundaTela.app
           xcrun simctl launch "$ID" br.segundatela.ipad
           sleep 5 && xcrun simctl io "$ID" screenshot espera.png
           (sleep 12 && xcrun simctl io "$ID" screenshot video.png) &
-          python3 ../ferramentas/simular_pc.py 25
+          set -o pipefail
+          python3 ../ferramentas/simular_pc.py 25 2>&1 | tee resultado.txt || R=1
+          tail -3 resultado.txt | sed "s/^/::notice::/"
           wait
+          exit ${R:-0}
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "fotos ${{ matrix.aparelho }}", path: "ipad/*.png" }
