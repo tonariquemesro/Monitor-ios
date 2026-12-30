@@ -33,9 +33,10 @@ sealed class Codificador : IDisposable
         // Folga de 30 quadros: uma tela que muda por inteiro chega nitida de uma vez, em vez de borrada por varios quadros.
         string comum = $"-maxrate {nominal}M -bufsize {mbps * 1000 * 30 / fps}k -g 36000 -bf 0";
         string taxa = $"-b:v {nominal}M {comum}";
+        // NVENC: em 2732x2048 o p3 para perto de 100 quadros por segundo e o p1 passa de 120, com a mesma nitidez (SSIM igual com texto rolando).
         (string filtro, string codec) = m.Fabricante switch
         {
-            0x10DE => (captura, $"-c:v hevc_nvenc -preset p3 -tune ull -rc vbr -cq 20 -b:v 0 -zerolatency 1 -delay 0 -spatial-aq 1 {comum}"),
+            0x10DE => (captura, $"-c:v hevc_nvenc -preset p1 -tune ull -rc vbr -cq 20 -b:v 0 -zerolatency 1 -delay 0 -spatial-aq 1 {comum}"),
             0x1002 => (captura, $"-c:v hevc_amf -usage ultralowlatency -rc cbr {taxa}"),
             _ => (captura + ",hwmap=derive_device=qsv,format=qsv", $"-c:v hevc_qsv -preset veryfast -async_depth 1 -low_delay_brc 1 {taxa}"),
         };
