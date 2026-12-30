@@ -5,9 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../ipad"
 MODELO=$1 NOME=$2
 [ -d SegundaTela.xcodeproj ] || xcodegen generate
-ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for r in json.load(sys.stdin)['devices'].values() for d in r if sys.argv[1] in d['name']][-1])" "$MODELO")
-xcrun simctl boot "$ID"
-xcrun simctl bootstatus "$ID"
+ID=$(bash ../ferramentas/ligar_simulador.sh "$MODELO")
 xcodebuild -project SegundaTela.xcodeproj -scheme SegundaTela -configuration Debug \
   -destination "id=$ID" -derivedDataPath saida CODE_SIGNING_ALLOWED=NO build > simulador.txt 2>&1 \
   || { grep -E "error:" simulador.txt | sort -u | head -9 | sed "s/^/::error::/"; tail -40 simulador.txt; exit 1; }

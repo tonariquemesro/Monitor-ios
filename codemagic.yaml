@@ -10,6 +10,13 @@ workflows:
         script: brew install xcodegen && (command -v ffmpeg || brew install ffmpeg)
       - name: Compilar sem assinatura
         script: bash ferramentas/compilar_ipa.sh
+      - name: Ligar os simuladores
+        ignore_failure: true
+        script: |
+          # Ligar e a parte demorada: os dois ligam ao mesmo tempo. O video de teste roda em um de cada vez,
+          # porque ambos usam a porta 27500 do mesmo Mac.
+          for m in "Pro Max" "iPad Pro"; do bash ferramentas/ligar_simulador.sh "$m" > /dev/null & done
+          wait
       - name: Testar em iPhone simulado
         ignore_failure: true
         script: bash ferramentas/testar_simulador.sh "Pro Max" iphone
