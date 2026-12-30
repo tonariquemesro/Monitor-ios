@@ -1,0 +1,13 @@
+name: Sintaxe
+on:
+  push:
+    paths: ["ipad/Fontes/**", ".github/workflows/sintaxe.yml"]
+permissions:
+  contents: read
+jobs:
+  swift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: swiftc -parse ipad/Fontes/*.swift 2>&1 | tee log.txt; ! grep -E "error:" log.txt | sed "s/^/::error::/" | grep .
