@@ -4,13 +4,13 @@ using System.Net.Sockets;
 
 namespace SegundaTela;
 
-enum Fase { SemServico, SemCabo, AppFechado, Conectando, Transmitindo, Erro }
+enum Fase { AppFechado, Conectando, Transmitindo, Erro }
 
 record Estado(Fase Fase, string Texto, InfoIpad? Ipad = null, Monitor? Tela = null, bool SemDriver = false);
 record Medidas(int Fps, double Mbps, double LatenciaMs);
 
-/// Procura o iPad no cabo, conecta, liga o monitor virtual e transmite ate o cabo sair.
-sealed class Sessao(Preferencias pref)
+/// Cuida de um aparelho: conecta no app dele, liga um monitor virtual e transmite ate o cabo sair.
+sealed class Sessao(Preferencias pref, Aparelho aparelho, Func<int, int> pegarVaga, Action<int> devolverVaga)
 {
     const int MaxQuadrosPendentes = 6;
 
@@ -21,6 +21,7 @@ sealed class Sessao(Preferencias pref)
 
     CancellationTokenSource _reinicio = new();
     Estado? _ultimo;
+    int _vaga = -1;
 
     /// Derruba a conexao atual para aplicar preferencias novas; o laco reconecta sozinho.
     public void Reiniciar() => _reinicio.Cancel();
@@ -29,13 +30,12 @@ sealed class Sessao(Preferencias pref)
     {
         if (e == _ultimo) return;
         _ultimo = e;
-        Registro.Escrever($"[{e.Fase}] {e.Texto}");
+        Registro.Escrever($"{aparelho.Tipo} [{e.Fase}] {e.Texto}");
         AoMudar?.Invoke(e);
     }
 
     public async Task RodarAsync(CancellationToken ct)
     {
-        Telas.DesligarVirtual(); // pode ter sobrado ligado se o programa foi encerrado a forca
         while (!ct.IsCancellationRequested)
         {
             _reinicio = new CancellationTokenSource();
@@ -48,7 +48,7 @@ sealed class Sessao(Preferencias pref)
             catch (OperationCanceledException) { }
             catch (Exception e) when (e is IOException or SocketException)
             {
-                Registro.Escrever("Conexao encerrada: " + e.Message);
+                Registro.Escrever($"{aparelho.Tipo}: conexao encerrada: {e.Message}");
             }
             catch (Exception e)
             {
@@ -68,21 +68,8 @@ sealed class Sessao(Preferencias pref)
             try { await t.ConnectAsync(d.host, d.porta, ct); return t; } catch { t.Dispose(); throw; }
         }
 
-        List<Aparelho> lista;
-        try { lista = await Usbmux.ListarAsync(ct); }
-        catch (SocketException)
-        {
-            Avisar(new(Fase.SemServico, "O serviço da Apple não está rodando. Instale o app Dispositivos Apple pela Microsoft Store."));
-            return null;
-        }
-        if (lista.Count == 0)
-        {
-            Avisar(new(Fase.SemCabo, "Conecte o iPad ou iPhone ao PC com o cabo."));
-            return null;
-        }
-        foreach (var a in lista)
-            if (await Usbmux.ConectarAsync(a, Protocolo.Porta, ct) is { } c) return c;
-        Avisar(new(Fase.AppFechado, $"{(lista[0].EhIpad ? "iPad" : "iPhone")} encontrado no cabo. Abra o app SegundaTela nele."));
+        if (await Usbmux.ConectarAsync(aparelho, Protocolo.Porta, ct) is { } c) return c;
+        Avisar(new(Fase.AppFechado, "Abra o app SegundaTela nele."));
         return null;
     }
 
@@ -104,11 +91,30 @@ sealed class Sessao(Preferencias pref)
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
-                Avisar(new(Fase.AppFechado, "O aparelho não respondeu. Deixe o app SegundaTela aberto na tela dele."));
+                Avisar(new(Fase.AppFechado, "Não respondeu. Deixe o app SegundaTela aberto na tela dele."));
                 return;
             }
         }
-        Avisar(new(Fase.Conectando, $"Conectado a {ipad.nome}. Preparando a tela.", ipad));
+        int vaga = pegarVaga(_vaga);
+        if (vaga < 0)
+        {
+            Avisar(new(Fase.AppFechado, $"Já há {Telas.Vagas} aparelhos em uso. Desligue um deles para usar este."));
+            await Task.Delay(2000, ct);
+            return;
+        }
+        _vaga = vaga;
+        try { await UsarAsync(c, s, ipad, vaga, fim); }
+        finally
+        {
+            Telas.Liberar(vaga);
+            devolverVaga(vaga);
+        }
+    }
+
+    async Task UsarAsync(TcpClient c, NetworkStream s, InfoIpad ipad, int vaga, CancellationTokenSource fim)
+    {
+        var ct = fim.Token;
+        Avisar(new(Fase.Conectando, "Preparando a tela.", ipad));
 
         int fps = Math.Min(pref.Fps, ipad.hz);
         using var toque = new EntradaToque();
@@ -138,7 +144,7 @@ sealed class Sessao(Preferencias pref)
                         toque.Receber(dados);
                         break;
                     case Protocolo.PedirChave:
-                        Registro.Escrever("O iPad pediu um quadro completo");
+                        Registro.Escrever($"{aparelho.Tipo} pediu um quadro completo");
                         Volatile.Read(ref atual)?.Dispose(); // reiniciar o codificador gera um quadro completo
                         break;
                 }
@@ -173,8 +179,7 @@ sealed class Sessao(Preferencias pref)
                     // vem de uma resolucao menor a 100%, com dimensoes pares porque o HEVC nao aceita impares.
                     bool reduzir = ipad.altura * 100 / pref.Tamanho < 600;
                     int Medida(int v) => reduzir ? v * 100 / pref.Tamanho / 2 * 2 : v;
-                    alvo = await Telas.LigarVirtualAsync(Medida(ipad.largura), Medida(ipad.altura), fps, pref.Posicao, ct);
-                    if (alvo != null) Telas.AjustarEscala(alvo.Nome, reduzir ? 100 : pref.Tamanho);
+                    alvo = await Telas.LigarVirtualAsync(vaga, Medida(ipad.largura), Medida(ipad.altura), fps, reduzir ? 100 : pref.Tamanho, pref.Posicao, ct);
                     semDriver = alvo is null && !Telas.VirtualInstalado;
                 }
                 var telas = Telas.Listar();
@@ -185,6 +190,9 @@ sealed class Sessao(Preferencias pref)
                 long inicio = Stopwatch.GetTimestamp();
                 Codificador? cod = null;
                 using var refinador = new Refinador(alvo);
+                // Quando o outro aparelho entra ou sai, esta tela pode mudar de lugar; abrir a captura de novo acerta tudo.
+                void Mudou(int v) { if (v == vaga) Volatile.Read(ref atual)?.Dispose(); }
+                Telas.AoMover += Mudou;
                 try
                 {
                     cod = new Codificador(alvo, fps, pref.Mbps);
@@ -214,7 +222,7 @@ sealed class Sessao(Preferencias pref)
                         refinador.Anotar(p.Dados.Length);
                         if (anunciou) continue;
                         anunciou = true;
-                        Avisar(new(Fase.Transmitindo, alvo.Principal ? "Repetindo a tela principal." : "Funcionando como segunda tela.",
+                        Avisar(new(Fase.Transmitindo, alvo.Principal ? "Repetindo a tela principal." : "Em uso como tela do PC.",
                             ipad, alvo, semDriver));
                     }
                 }
@@ -222,11 +230,11 @@ sealed class Sessao(Preferencias pref)
                 {
                     // Troca de resolucao, tela de bloqueio ou UAC encerram a captura; basta abrir de novo.
                     falhas = Stopwatch.GetElapsedTime(inicio).TotalSeconds > 5 ? 0 : falhas + 1;
-                    Registro.Escrever($"Captura interrompida (tentativa {falhas}): {cod?.UltimoErro}");
+                    Registro.Escrever($"{aparelho.Tipo}: captura interrompida (tentativa {falhas}): {cod?.UltimoErro}");
                     if (falhas >= 20) throw new InvalidOperationException("Não consegui capturar a tela. " + cod?.UltimoErro);
                     await Task.Delay(Math.Min(2000, 150 * falhas), ct);
                 }
-                finally { Volatile.Write(ref atual, null); cod?.Dispose(); }
+                finally { Telas.AoMover -= Mudou; Volatile.Write(ref atual, null); cod?.Dispose(); }
             }
         }
 
@@ -238,7 +246,6 @@ sealed class Sessao(Preferencias pref)
         {
             fim.Cancel();
             try { await Task.WhenAll(tarefas); } catch (Exception) { /* a primeira falha ja foi propagada */ }
-            if (!pref.Espelhar || externo.IsCancellationRequested) Telas.DesligarVirtual();
         }
     }
 }

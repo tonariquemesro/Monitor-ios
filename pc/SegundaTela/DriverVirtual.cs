@@ -73,6 +73,7 @@ static class DriverVirtual
     {
         var x = XDocument.Load(modelo);
         var r = x.Root!;
+        r.Element("monitors")!.SetElementValue("count", Telas.Vagas);
         r.Element("global")!.ReplaceNodes(new[] { 60, 120 }.Select(h => new XElement("g_refresh_rate", h)));
         r.Element("resolutions")!.ReplaceNodes(
             Ipads.Concat(Ipads.Select(i => (l: i.l / 2, a: i.a / 2))).Append((l: 1920, a: 1080))
@@ -90,27 +91,33 @@ static class DriverVirtual
     }
 
     /// Acrescenta uma resolucao ao driver ja instalado e manda recarregar. Nao precisa de administrador.
-    public static bool CadastrarModo(int largura, int altura)
+    public static bool CadastrarModo(int largura, int altura) => Recarregar($"Resolucao {largura}x{altura}", r =>
+    {
+        var lista = r.Element("resolutions")!;
+        if (lista.Elements("resolution").Any(e => (int?)e.Element("width") == largura && (int?)e.Element("height") == altura)) return;
+        lista.Add(new XElement("resolution", new XElement("width", largura), new XElement("height", altura), new XElement("refresh_rate", 120)));
+    });
+
+    /// Instalacoes antigas criavam um monitor virtual so.
+    public static bool CadastrarVagas(int n) => Recarregar($"{n} monitores", r => r.Element("monitors")!.SetElementValue("count", n));
+
+    static bool Recarregar(string oque, Action<XElement> mudar)
     {
         try
         {
             var arquivo = Path.Combine(PastaConfig, "vdd_settings.xml");
             var x = XDocument.Load(arquivo);
-            var lista = x.Root!.Element("resolutions")!;
-            if (!lista.Elements("resolution").Any(r => (int?)r.Element("width") == largura && (int?)r.Element("height") == altura))
-            {
-                lista.Add(new XElement("resolution", new XElement("width", largura), new XElement("height", altura), new XElement("refresh_rate", 120)));
-                x.Save(arquivo);
-            }
+            mudar(x.Root!);
+            x.Save(arquivo);
             using var cano = new System.IO.Pipes.NamedPipeClientStream(".", "MTTVirtualDisplayPipe", System.IO.Pipes.PipeDirection.InOut);
             cano.Connect(2000);
             cano.Write(Encoding.Unicode.GetBytes("RELOAD_DRIVER"));
-            Registro.Escrever($"Resolucao {largura}x{altura} cadastrada no monitor virtual");
+            Registro.Escrever($"{oque}: driver de monitor virtual recarregado");
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or TimeoutException or System.Xml.XmlException)
         {
-            Registro.Escrever("Nao cadastrei a resolucao; uso a mais proxima. " + e.Message);
+            Registro.Escrever($"{oque}: nao consegui configurar o driver. {e.Message}");
             return false;
         }
     }

@@ -40,27 +40,35 @@ static class Telas
     [DllImport("user32", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettingsExW(string d, int modo, ref DEVMODE dm, int f);
     [DllImport("user32", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsExW(string? d, ref DEVMODE dm, nint h, int f, nint l);
     [DllImport("user32", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsExW(string? d, nint dm, nint h, int f, nint l);
-    [DllImport("user32")] static extern int SetDisplayConfig(int np, nint p, int nm, nint m, int flags);
     [DllImport("dxgi")] static extern int CreateDXGIFactory1(in Guid riid, out nint fabrica);
 
     const int DM_POSITION = 0x20, DM_BPP = 0x40000, DM_W = 0x80000, DM_H = 0x100000, DM_HZ = 0x400000;
     const int CDS_UPDATEREGISTRY = 1, CDS_NORESET = 0x10000000;
-    const int SDC_APPLY = 0x80, SDC_TOPOLOGY_EXTEND = 4;
-    const int ATIVO = 1;
 
     static DEVMODE NovoModo() => new() { dmSize = (short)Marshal.SizeOf<DEVMODE>() };
 
-    static DISPLAY_DEVICE? AcharVirtual()
+    /// Quantos aparelhos podem ser tela ao mesmo tempo, cada um com o seu monitor virtual.
+    public const int Vagas = 2;
+
+    record Pedido(int Largura, int Altura, int Hz, int Escala, Posicao Posicao);
+
+    static readonly SemaphoreSlim Vez = new(1);
+    static readonly Pedido?[] Pedidos = new Pedido?[Vagas];
+    /// Avisa que a tela desta vaga mudou de lugar ou de tamanho por causa de outra.
+    public static event Action<int>? AoMover;
+
+    public static bool VirtualInstalado
     {
-        for (int i = 0; ; i++)
+        get
         {
-            var d = new DISPLAY_DEVICE { cb = Marshal.SizeOf<DISPLAY_DEVICE>() };
-            if (!EnumDisplayDevicesW(null, i, ref d, 0)) return null;
-            if (d.DeviceID.Contains("MttVDD", StringComparison.OrdinalIgnoreCase)) return d;
+            for (int i = 0; ; i++)
+            {
+                var d = new DISPLAY_DEVICE { cb = Marshal.SizeOf<DISPLAY_DEVICE>() };
+                if (!EnumDisplayDevicesW(null, i, ref d, 0)) return false;
+                if (d.DeviceID.Contains("MttVDD", StringComparison.OrdinalIgnoreCase)) return true;
+            }
         }
     }
-
-    public static bool VirtualInstalado => AcharVirtual() != null;
 
     public static int Frequencia(string nome)
     {
@@ -68,67 +76,123 @@ static class Telas
         return EnumDisplaySettingsExW(nome, -1, ref dm, 0) ? dm.dmDisplayFrequency : 0;
     }
 
-    /// Liga o monitor virtual no modo mais proximo do pedido e devolve o monitor pronto para captura.
-    public static async Task<Monitor?> LigarVirtualAsync(int largura, int altura, int hz, Posicao pos, CancellationToken ct)
+    /// Liga o monitor virtual da vaga no modo mais proximo do pedido e devolve o monitor pronto para captura.
+    public static async Task<Monitor?> LigarVirtualAsync(int vaga, int largura, int altura, int hz, int escala, Posicao pos, CancellationToken ct)
     {
-        if (AcharVirtual() is not { } v) return null;
-        if (!TemModo(v.DeviceName, largura, altura, hz) && DriverVirtual.CadastrarModo(largura, altura))
+        if (!VirtualInstalado) return null;
+        await Vez.WaitAsync(ct);
+        try
         {
-            // O driver recria o monitor, que pode voltar com outro nome.
-            for (int i = 0; i < 40; i++)
+            Pedidos[vaga] = new(largura, altura, hz, escala, pos);
+            if (Ligacoes.Virtuais().Count <= vaga && DriverVirtual.CadastrarVagas(Vagas)) await EsperarVirtuaisAsync(vaga + 1, ct);
+            if (!await AtivarAsync(ct) || NomeDe(vaga) is not { } nome) return null;
+            if (!TemModo(nome, largura, altura, hz) && DriverVirtual.CadastrarModo(largura, altura))
             {
-                await Task.Delay(250, ct);
-                if (AcharVirtual() is { } novo && TemModo(novo.DeviceName, largura, altura, hz)) break;
+                // O driver recria os monitores, que podem voltar com outros nomes.
+                await EsperarVirtuaisAsync(vaga + 1, ct);
+                for (int i = 0; i < 20; i++)
+                {
+                    if (await AtivarAsync(ct) && NomeDe(vaga) is { } n && TemModo(n, largura, altura, hz)) break;
+                    await Task.Delay(250, ct);
+                }
             }
-            if (AcharVirtual() is not { } recriado) return null;
-            v = recriado;
+            await ArrumarAsync(vaga, ct);
+            nome = NomeDe(vaga);
+            if (nome is null) return null;
+            AjustarEscala(nome, escala);
+            return Listar().FirstOrDefault(m => m.Nome == nome);
         }
+        finally { Vez.Release(); }
+    }
 
-        if (Listar().All(m => m.Nome != v.DeviceName))
-        {
-            // O Windows recusa ligar um monitor desligado com ChangeDisplaySettingsEx; estender a area de trabalho funciona.
-            int e = SetDisplayConfig(0, 0, 0, 0, SDC_APPLY | SDC_TOPOLOGY_EXTEND);
-            for (int i = 0; i < 20 && Listar().All(m => m.Nome != v.DeviceName); i++) await Task.Delay(150, ct);
-            Registro.Escrever($"Area de trabalho estendida (retorno {e})");
-        }
-        var modo = EscolherModo(v.DeviceName, largura, altura, hz);
-        if (modo is null) return null;
+    static string? NomeDe(int vaga) => Ligacoes.Virtuais() is var v && vaga < v.Count ? v[vaga].Nome : null;
 
-        var dm = modo.Value;
-        var outros = Listar().Where(m => m.Nome != v.DeviceName).ToList();
-        if (outros.Count > 0)
+    static async Task EsperarVirtuaisAsync(int quantos, CancellationToken ct)
+    {
+        await Task.Delay(1000, ct); // os antigos ainda aparecem por um instante
+        for (int i = 0; i < 40 && Ligacoes.Virtuais().Count < quantos; i++) await Task.Delay(250, ct);
+    }
+
+    /// Deixa ligados so os monitores virtuais pedidos, sem mexer nos de verdade.
+    static async Task<bool> AtivarAsync(CancellationToken ct)
+    {
+        bool Certo() => Ligacoes.Virtuais() is var v && !Ligacoes.Duplicando()
+            && Enumerable.Range(0, Vagas).All(i => (i < v.Count && v[i].Nome != null) == (Pedidos[i] != null));
+        for (int i = 0; i < 6; i++)
         {
-            var p = outros.FirstOrDefault(m => m.Principal) ?? outros[0];
-            (dm.dmPositionX, dm.dmPositionY) = pos switch
-            {
-                Posicao.Esquerda => (outros.Min(m => m.X) - dm.dmPelsWidth, p.Y),
-                Posicao.Acima => (p.X, outros.Min(m => m.Y) - dm.dmPelsHeight),
-                Posicao.Abaixo => (p.X, outros.Max(m => m.Y + m.Altura)),
-                _ => (outros.Max(m => m.X + m.Largura), p.Y),
-            };
+            if (Certo()) return true;
+            int r = Ligacoes.Aplicar(n => Pedidos[n] != null);
+            if (r != 0) Registro.Escrever($"Ligar monitores virtuais: retorno {r}");
+            for (int j = 0; j < 10 && !Certo(); j++) await Task.Delay(100, ct);
         }
-        dm.dmFields = DM_POSITION | DM_BPP | DM_W | DM_H | DM_HZ;
-        int r = ChangeDisplaySettingsExW(v.DeviceName, ref dm, 0, CDS_UPDATEREGISTRY | CDS_NORESET, 0);
+        return Certo();
+    }
+
+    /// Poe os monitores virtuais em fila a partir das telas de verdade, na ordem das vagas.
+    static async Task ArrumarAsync(int minha, CancellationToken ct)
+    {
+        var virtuais = Ligacoes.Virtuais();
+        var nomes = virtuais.Select(v => v.Nome).ToHashSet();
+        var ocupado = Listar().Where(m => !nomes.Contains(m.Nome)).ToList();
+        var p = ocupado.FirstOrDefault(m => m.Principal) ?? ocupado.FirstOrDefault();
+        var mudou = new List<int>();
+        for (int i = 0; i < Vagas && i < virtuais.Count; i++)
+        {
+            if (Pedidos[i] is not { } ped || virtuais[i].Nome is not { } nome || EscolherModo(nome, ped.Largura, ped.Altura, ped.Hz) is not { } dm) continue;
+            if (p != null)
+                (dm.dmPositionX, dm.dmPositionY) = ped.Posicao switch
+                {
+                    Posicao.Esquerda => (ocupado.Min(m => m.X) - dm.dmPelsWidth, p.Y),
+                    Posicao.Acima => (p.X, ocupado.Min(m => m.Y) - dm.dmPelsHeight),
+                    Posicao.Abaixo => (p.X, ocupado.Max(m => m.Y + m.Altura)),
+                    _ => (ocupado.Max(m => m.X + m.Largura), p.Y),
+                };
+            ocupado.Add(new(nome, 0, 0, 0, dm.dmPositionX, dm.dmPositionY, dm.dmPelsWidth, dm.dmPelsHeight));
+
+            var agora = NovoModo();
+            if (EnumDisplaySettingsExW(nome, -1, ref agora, 0) && agora.dmPelsWidth == dm.dmPelsWidth && agora.dmPelsHeight == dm.dmPelsHeight
+                && agora.dmDisplayFrequency == dm.dmDisplayFrequency && agora.dmPositionX == dm.dmPositionX && agora.dmPositionY == dm.dmPositionY) continue;
+            dm.dmFields = DM_POSITION | DM_BPP | DM_W | DM_H | DM_HZ;
+            int r = ChangeDisplaySettingsExW(nome, ref dm, 0, CDS_UPDATEREGISTRY | CDS_NORESET, 0);
+            Registro.Escrever($"Monitor virtual {i + 1} ({nome}): {dm.dmPelsWidth}x{dm.dmPelsHeight}@{dm.dmDisplayFrequency} em {dm.dmPositionX},{dm.dmPositionY} (retorno {r})");
+            mudou.Add(i);
+        }
+        if (mudou.Count == 0) return;
         int r2 = ChangeDisplaySettingsExW(null, 0, 0, 0, 0);
-        Registro.Escrever($"Monitor virtual {v.DeviceName}: {dm.dmPelsWidth}x{dm.dmPelsHeight}@{dm.dmDisplayFrequency} (retorno {r}/{r2})");
-
+        if (r2 != 0) Registro.Escrever($"Aplicar a posicao das telas: retorno {r2}");
         for (int i = 0; i < 30; i++)
         {
             await Task.Delay(150, ct);
-            if (Listar().FirstOrDefault(m => m.Nome == v.DeviceName) is { } pronto && pronto.Largura == dm.dmPelsWidth) return pronto;
+            var l = Listar();
+            if (mudou.All(v => l.Any(m => m.Nome == virtuais[v].Nome && ocupado.Any(o => o.Nome == m.Nome && o.Largura == m.Largura && o.Altura == m.Altura)))) break;
         }
-        return Listar().FirstOrDefault(m => m.Nome == v.DeviceName);
+        foreach (int v in mudou.Where(v => v != minha)) AoMover?.Invoke(v);
     }
 
-    public static void DesligarVirtual()
+    /// Desliga o monitor desta vaga e aproxima o que sobrar.
+    public static void Liberar(int vaga)
     {
-        if (AcharVirtual() is not { } v || (v.StateFlags & ATIVO) == 0) return;
-        if (Listar().All(m => m.Nome == v.DeviceName)) return; // nunca apaga a unica tela
-        var dm = NovoModo();
-        dm.dmFields = DM_POSITION | DM_W | DM_H;
-        ChangeDisplaySettingsExW(v.DeviceName, ref dm, 0, CDS_UPDATEREGISTRY | CDS_NORESET, 0);
-        ChangeDisplaySettingsExW(null, 0, 0, 0, 0);
-        Registro.Escrever("Monitor virtual desligado");
+        Vez.Wait();
+        try
+        {
+            if (Pedidos[vaga] is null) return;
+            Pedidos[vaga] = null;
+            AtivarAsync(default).GetAwaiter().GetResult();
+            Registro.Escrever($"Monitor virtual {vaga + 1} desligado");
+            if (Pedidos.Any(p => p != null)) ArrumarAsync(-1, default).GetAwaiter().GetResult();
+        }
+        finally { Vez.Release(); }
+    }
+
+    public static void DesligarTudo()
+    {
+        if (!Vez.Wait(3000)) return;
+        try
+        {
+            Array.Clear(Pedidos);
+            if (Ligacoes.Duplicando() || Ligacoes.Virtuais().Any(v => v.Nome != null)) AtivarAsync(default).GetAwaiter().GetResult();
+        }
+        finally { Vez.Release(); }
     }
 
     [DllImport("user32")] static extern int GetDisplayConfigBufferSizes(uint f, out uint np, out uint nm);

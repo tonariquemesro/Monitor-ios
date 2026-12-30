@@ -8,6 +8,7 @@ namespace SegundaTela;
 record Aparelho(int Id, string Serial, int Produto)
 {
     public bool EhIpad => Produto == 0x12AB;
+    public string Tipo => EhIpad ? "iPad" : "iPhone";
 }
 
 /// Fala com o "Apple Mobile Device Service", que abre um tunel TCP ate o iPad por dentro do cabo USB.

@@ -34,6 +34,8 @@ Num aparelho novo, os passos 4 e 5 continuam sendo feitos nele.
 
 Ligue o cabo, toque em **Confiar** no aparelho e abra o SegundaTela nos dois aparelhos. A imagem aparece sozinha.
 
+- O alto da janela mostra se o iPhone, o iPad e o hub estão conectados, e se cada aparelho está direto no PC ou pelo hub.
+- O iPhone e o iPad podem ser usados juntos, cada um como uma tela. Quando um entra ou sai, a imagem do outro pisca por um instante.
 - Fechar a janela no PC não interrompe a transmissão. Para encerrar, use o ícone perto do relógio.
 - Se os textos ficarem pequenos ou grandes demais, mude **Tamanho dos textos** no programa do PC. Só a tela do aparelho muda.
 - A primeira conexão de cada aparelho demora alguns segundos a mais, enquanto o Windows cria um monitor na resolução dele.
@@ -52,6 +54,9 @@ Nesse modo o Windows vê um monitor comum e o programa do PC não é usado. A ta
 **A internet do PC para ao ligar o iPhone.** O Windows pode preferir a internet do iPhone ao Wi-Fi.
 Desligue o Acesso Pessoal no iPhone ou, no Windows, desative o adaptador "Apple Mobile Device Ethernet".
 
+**O aparelho não aparece quando ligado em um hub.** A entrada do hub e o cabo precisam passar dados. Em muitos hubs a entrada tipo C
+(marcada PD) serve só para o carregador: use uma das entradas USB comuns. Em hub USB 2.0, os aparelhos dividem a mesma velocidade.
+
 O registro fica em `%APPDATA%\SegundaTela\log.txt`.
 
 Para remover o monitor virtual, rode em um terminal de administrador: `SegundaTela.exe --remover-driver`
@@ -66,3 +71,4 @@ Para remover o monitor virtual, rode em um terminal de administrador: `SegundaTe
 | `ferramentas` | Um iPad e um PC simulados, para testar um lado sem o outro. |
 
 Teste sem iPad: rode `python ferramentas/ipad_falso.py` e, em outro terminal, `SegundaTela.exe --teste --tcp 127.0.0.1:27500`.
+Para simular dois aparelhos, rode o primeiro comando de novo com `--porta 27501` e use `--tcp 127.0.0.1:27500,127.0.0.1:27501`.

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
@@ -11,7 +12,7 @@ public partial class Janela : Window
     const string ChaveInicio = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
     readonly Preferencias _pref = Preferencias.Carregar();
-    readonly Sessao _sessao;
+    readonly Central _central;
     readonly CancellationTokenSource _fim = new();
     readonly Forms.NotifyIcon _bandeja;
     readonly Task _tarefa;
@@ -20,9 +21,12 @@ public partial class Janela : Window
     DateTime _lembrado;
     bool _saindo;
 
-    public Janela(bool minimizado)
+    internal Janela(bool minimizado, (string, int)[] diretos)
     {
         InitializeComponent();
+        // A janela cresce com o status; nunca passa da altura da tela nem fica escondida atras da barra de tarefas.
+        MaxHeight = SystemParameters.WorkArea.Height;
+        SizeChanged += (_, _) => { if (Top + ActualHeight > SystemParameters.WorkArea.Bottom && Top < SystemParameters.WorkArea.Bottom) Top = Math.Max(SystemParameters.WorkArea.Top, SystemParameters.WorkArea.Bottom - ActualHeight); };
         CModo.SelectedIndex = _pref.Espelhar ? 1 : 0;
         CPosicao.SelectedIndex = (int)_pref.Posicao;
         Selecionar(CFps, _pref.Fps);
@@ -47,17 +51,12 @@ public partial class Janela : Window
         _lembrete.Tick += (_, _) => Lembrar();
         _lembrete.Start();
 
-        _sessao = new Sessao(_pref);
-        _sessao.AoMudar += e => Dispatcher.BeginInvoke(() => MostrarEstado(e));
-        _sessao.AoMedir += m => Dispatcher.BeginInvoke(() =>
-        {
-            NFps.Text = m.Fps.ToString();
-            NLat.Text = $"{m.LatenciaMs:F0} ms";
-            NMbps.Text = $"{m.Mbps:F0}";
-        });
-        if (Codificador.AcharFfmpeg() is null)
-            MostrarEstado(new(Fase.Erro, "Não encontrei o ffmpeg.exe. Coloque-o na pasta do SegundaTela e abra de novo."));
-        _tarefa = Codificador.AcharFfmpeg() is null ? Task.CompletedTask : Task.Run(() => _sessao.RodarAsync(_fim.Token));
+        _central = new Central(_pref) { Diretos = diretos };
+        _central.AoMudar += q => Dispatcher.BeginInvoke(() => MostrarSituacao(q));
+        MostrarSituacao(new(false, [], Cabos.Nenhum));
+        bool temFfmpeg = Codificador.AcharFfmpeg() != null;
+        if (!temFfmpeg) MostrarErro("Algo deu errado", "Não encontrei o ffmpeg.exe. Coloque-o na pasta do SegundaTela e abra de novo.");
+        _tarefa = temFfmpeg ? Task.Run(() => _central.RodarAsync(_fim.Token)) : Task.CompletedTask;
         if (!minimizado) Show();
     }
 
@@ -66,21 +65,66 @@ public partial class Janela : Window
 
     static int Escolhido(ComboBox c) => int.Parse((string)((ComboBoxItem)c.SelectedItem).Tag);
 
-    void MostrarEstado(Estado e)
+    record LinhaTela(Brush Cor, string Nome, string Texto, string Detalhe)
     {
-        Titulo.Text = e.Fase switch
+        public Visibility VerDetalhe => Detalhe == "" ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    static readonly Brush Verde = Brushes.LimeGreen, Amarelo = Brushes.Orange, Cinza = Brushes.Gray;
+
+    void MostrarErro(string titulo, string texto)
+    {
+        Titulo.Text = titulo;
+        Detalhe.Text = texto;
+        Detalhe.Visibility = Visibility.Visible;
+    }
+
+    LinhaTela Descrever(Linha l)
+    {
+        var e = l.Estado;
+        var partes = new List<string> { l.PeloHub ? "Pelo hub" : "Direto no PC" };
+        if (e.Tela is { } t) partes.Add($"{t.Largura} × {t.Altura}");
+        if (l.Medidas is { } m) partes.Add($"{m.Fps} quadros/s, {m.LatenciaMs:F0} ms");
+        return new(e.Fase == Fase.Transmitindo ? Verde : Amarelo, l.Aparelho.Tipo, "Conectado. " + e.Texto, string.Join("  ·  ", partes));
+    }
+
+    static LinhaTela DescreverHub(Quadro q)
+    {
+        if (!q.Cabos.TemHub) return new(Cinza, "Hub", "Não conectado", "");
+        var nele = q.Linhas.Where(l => l.PeloHub).Select(l => l.Aparelho.Tipo).ToList();
+        if (nele.Count > 0) return new(Verde, "Hub", "Conectado, com " + string.Join(" e ", nele) + ".", "");
+        return q.Cabos.FalhaNoHub
+            ? new(Amarelo, "Hub", "Conectado, mas o Windows não reconheceu o que foi ligado nele.", "Tente outro cabo ou outra entrada do hub.")
+            : new(Amarelo, "Hub", "Conectado, mas nenhum iPhone ou iPad aparece nele.",
+                "Use uma entrada USB de dados do hub. A entrada tipo C marcada PD costuma ser só para o carregador.");
+    }
+
+    void MostrarSituacao(Quadro q)
+    {
+        var linhas = new List<LinhaTela>();
+        foreach (bool ipad in new[] { false, true })
         {
-            Fase.SemServico => "Falta o suporte da Apple",
-            Fase.SemCabo => "Conecte o iPad ou iPhone",
-            Fase.AppFechado => "Abra o app no aparelho",
-            Fase.Conectando => "Conectando",
-            Fase.Transmitindo => e.Ipad!.nome,
-            _ => "Algo deu errado",
+            var destes = q.Linhas.Where(l => l.Aparelho.EhIpad == ipad).ToList();
+            if (destes.Count == 0) linhas.Add(new(Cinza, ipad ? "iPad" : "iPhone", "Não conectado", ""));
+            else linhas.AddRange(destes.Select(Descrever));
+        }
+        linhas.Add(DescreverHub(q));
+        if (Situacao.ItemsSource is not List<LinhaTela> antes || !antes.SequenceEqual(linhas)) Situacao.ItemsSource = linhas;
+
+        if (q.SemServico)
+        {
+            MostrarErro("Falta o suporte da Apple", "Instale o app Dispositivos Apple pela Microsoft Store.");
+            return;
+        }
+        Detalhe.Visibility = Visibility.Collapsed;
+        var tipos = q.Linhas.Select(l => l.Aparelho.Tipo).Reverse().ToList();
+        string titulo = tipos.Count switch
+        {
+            0 => "Nenhum aparelho conectado",
+            1 => tipos[0] + " conectado",
+            _ => string.Join(" e ", tipos) + " conectados",
         };
-        Detalhe.Text = e.Fase == Fase.Transmitindo
-            ? $"{e.Texto} {e.Tela!.Largura} × {e.Tela.Altura}, até {Math.Min(_pref.Fps, e.Ipad!.hz)} Hz."
-            : e.Texto;
-        Numeros.Visibility = e.Fase == Fase.Transmitindo ? Visibility.Visible : Visibility.Collapsed;
+        if (Titulo.Text != titulo) Titulo.Text = titulo;
         AtualizarPainelDriver();
     }
 
@@ -99,7 +143,7 @@ public partial class Janela : Window
         _pref.Salvar();
         CPosicao.IsEnabled = CTamanho.IsEnabled = !_pref.Espelhar;
         AtualizarPainelDriver();
-        if (sender != KToque) _sessao.Reiniciar();
+        if (sender != KToque) _central.Reiniciar();
     }
 
     void MudouInicio(object sender, RoutedEventArgs e)
@@ -117,7 +161,7 @@ public partial class Janela : Window
         BotaoDriver.IsEnabled = true;
         BotaoDriver.Content = "Instalar o driver";
         AtualizarPainelDriver();
-        if (ok) _sessao.Reiniciar();
+        if (ok) _central.Reiniciar();
         else MessageBox.Show(this, texto, "Driver de monitor virtual", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
@@ -171,7 +215,7 @@ public partial class Janela : Window
         Hide();
         _fim.Cancel();
         await Task.WhenAny(_tarefa, Task.Delay(4000));
-        Telas.DesligarVirtual();
+        Telas.DesligarTudo();
         _bandeja.Dispose();
         Application.Current.Shutdown();
     }
