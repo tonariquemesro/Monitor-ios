@@ -1,0 +1,22 @@
+workflows:
+  app:
+    name: App do iPhone e iPad
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      xcode: latest
+    scripts:
+      - name: Ferramentas
+        script: brew install xcodegen && (command -v ffmpeg || brew install ffmpeg)
+      - name: Compilar sem assinatura
+        script: bash ferramentas/compilar_ipa.sh
+      - name: Testar em iPhone simulado
+        ignore_failure: true
+        script: bash ferramentas/testar_simulador.sh "Pro Max" iphone
+      - name: Testar em iPad simulado
+        ignore_failure: true
+        script: bash ferramentas/testar_simulador.sh "iPad Pro" ipad
+    artifacts:
+      - ipad/SegundaTela.ipa
+      - ipad/*.png
+      - ipad/*.txt

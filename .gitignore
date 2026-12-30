@@ -8,3 +8,5 @@ ipad/Info.plist
 *.hevc
 /publicado/
 __pycache__/
+ipad/*.txt
+ipad/*.png
