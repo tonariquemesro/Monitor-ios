@@ -31,7 +31,7 @@ static class Programa
         return app.Run();
     }
 
-    /// Roda sem janela: --teste [--tcp host:porta] [--segundos n] [--espelhar sim] [--fps n] [--mbps n]
+    /// Roda sem janela: --teste [--tcp host:porta] [--segundos n] [--espelhar sim] [--fps n] [--mbps n] [--tamanho n]
     static async Task<int> Teste(Func<string, string?> valor)
     {
         Registro.NoConsole = true;
@@ -40,6 +40,7 @@ static class Programa
             Espelhar = valor("--espelhar") == "sim",
             Fps = int.Parse(valor("--fps") ?? "120"),
             Mbps = int.Parse(valor("--mbps") ?? "80"),
+            Tamanho = int.Parse(valor("--tamanho") ?? "200"),
         };
         foreach (var m in Telas.Listar()) Registro.Escrever($"Tela: {m} {Telas.Frequencia(m.Nome)} Hz");
         var s = new Sessao(pref) { Direto = valor("--tcp") is { } t ? (t.Split(':')[0], int.Parse(t.Split(':')[1])) : null };

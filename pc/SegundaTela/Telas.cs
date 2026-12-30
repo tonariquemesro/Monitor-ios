@@ -131,6 +131,52 @@ static class Telas
         Registro.Escrever("Monitor virtual desligado");
     }
 
+    [DllImport("user32")] static extern int GetDisplayConfigBufferSizes(uint f, out uint np, out uint nm);
+    [DllImport("user32")] static extern int QueryDisplayConfig(uint f, ref uint np, byte[] p, ref uint nm, byte[] m, nint t);
+    [DllImport("user32")] static extern int DisplayConfigGetDeviceInfo(byte[] pedido);
+    [DllImport("user32")] static extern int DisplayConfigSetDeviceInfo(byte[] pedido);
+
+    static readonly int[] Escalas = [100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500];
+
+    /// Muda a escala (tamanho dos textos) de uma tela para a maior permitida que nao passe do pedido.
+    /// Usa os pedidos -3 e -4, os mesmos das Configuracoes do Windows; nao sao documentados, entao falha aqui so mantem a escala.
+    public static void AjustarEscala(string nome, int porcento)
+    {
+        const uint SoAtivas = 2;
+        const int TamCaminho = 72, TamModo = 64;
+        if (GetDisplayConfigBufferSizes(SoAtivas, out uint np, out uint nm) != 0) return;
+        var caminhos = new byte[np * TamCaminho];
+        if (QueryDisplayConfig(SoAtivas, ref np, caminhos, ref nm, new byte[nm * TamModo], 0) != 0) return;
+        for (int i = 0; i < np; i++)
+        {
+            byte[] Pedido(int tipo, int tamanho)
+            {
+                var b = new byte[tamanho];
+                BitConverter.TryWriteBytes(b, tipo);
+                BitConverter.TryWriteBytes(b.AsSpan(4), tamanho);
+                caminhos.AsSpan(i * TamCaminho, 12).CopyTo(b.AsSpan(8)); // adaptador e origem
+                return b;
+            }
+            var n = Pedido(1, 84);
+            if (DisplayConfigGetDeviceInfo(n) != 0 || System.Text.Encoding.Unicode.GetString(n, 20, 64).TrimEnd('\0') != nome) continue;
+            var e = Pedido(-3, 32);
+            if (DisplayConfigGetDeviceInfo(e) != 0) return;
+            int min = BitConverter.ToInt32(e, 20), atual = BitConverter.ToInt32(e, 24), max = BitConverter.ToInt32(e, 28);
+            int ultimo = Math.Min(max - min, Escalas.Length - 1);
+            if (min > 0 || ultimo < 0) return;
+            int alvo = Math.Max(0, Array.FindLastIndex(Escalas, ultimo, v => v <= porcento));
+            int r = 0;
+            if (alvo != atual - min)
+            {
+                var s = Pedido(-4, 24);
+                BitConverter.TryWriteBytes(s.AsSpan(20), alvo + min);
+                r = DisplayConfigSetDeviceInfo(s);
+            }
+            Registro.Escrever($"Escala de {nome}: {Escalas[alvo]}% (maximo {Escalas[ultimo]}%, retorno {r})");
+            return;
+        }
+    }
+
     static bool TemModo(string nome, int largura, int altura, int hz) =>
         EscolherModo(nome, largura, altura, hz) is { } m && m.dmPelsWidth == largura && m.dmPelsHeight == altura && m.dmDisplayFrequency == hz;
 

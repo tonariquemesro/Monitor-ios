@@ -23,7 +23,7 @@
 
     <Grid>
       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="210"/></Grid.ColumnDefinitions>
-      <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+      <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
       <Label Target="{Binding ElementName=CModo}" Content="_Usar o aparelho para" VerticalAlignment="Center" Padding="0"/>
       <ComboBox x:Name="CModo" Grid.Column="1" Margin="0,4" SelectionChanged="Mudou">
         <ComboBoxItem Content="Estender a tela"/><ComboBoxItem Content="Repetir a principal"/>
@@ -40,10 +40,13 @@
       <ComboBox x:Name="CQualidade" Grid.Row="3" Grid.Column="1" Margin="0,4" SelectionChanged="Mudou">
         <ComboBoxItem Content="Econômica (40 Mbps)" Tag="40"/><ComboBoxItem Content="Alta (80 Mbps)" Tag="80"/><ComboBoxItem Content="Máxima (150 Mbps)" Tag="150"/>
       </ComboBox>
+      <Label Target="{Binding ElementName=CTamanho}" Grid.Row="4" Content="_Tamanho dos textos" VerticalAlignment="Center" Padding="0"/>
+      <ComboBox x:Name="CTamanho" Grid.Row="4" Grid.Column="1" Margin="0,4" SelectionChanged="Mudou">
+        <ComboBoxItem Content="Pequeno" Tag="125"/><ComboBoxItem Content="Médio" Tag="150"/><ComboBoxItem Content="Grande" Tag="200"/><ComboBoxItem Content="Enorme (menos nítido)" Tag="300"/>
+      </ComboBox>
     </Grid>
 
-    <CheckBox x:Name="KTexto" Margin="0,14,0,0" Content="Textos e ícones maiores (metade da resolução)" Click="Mudou"/>
-    <CheckBox x:Name="KToque" Margin="0,8,0,0" Content="Usar toque e Apple Pencil para controlar o PC" Click="Mudou"/>
+    <CheckBox x:Name="KToque" Margin="0,14,0,0" Content="Usar toque e Apple Pencil para controlar o PC" Click="Mudou"/>
     <CheckBox x:Name="KIniciar" Margin="0,8,0,0" Content="Abrir junto com o Windows" Click="MudouInicio"/>
   </StackPanel>
 </Window>

@@ -169,8 +169,10 @@ sealed class Sessao(Preferencias pref)
                 Monitor? alvo = null;
                 if (!pref.Espelhar)
                 {
-                    int div = pref.TextoMaior ? 2 : 1;
-                    alvo = await Telas.LigarVirtualAsync(ipad.largura / div, ipad.altura / div, fps, pref.Posicao, ct);
+                    // Pares: o HEVC nao aceita dimensao impar.
+                    int Reduzir(int v) => pref.Tamanho > 200 ? v * 2 / 3 / 2 * 2 : v;
+                    alvo = await Telas.LigarVirtualAsync(Reduzir(ipad.largura), Reduzir(ipad.altura), fps, pref.Posicao, ct);
+                    if (alvo != null) Telas.AjustarEscala(alvo.Nome, pref.Tamanho);
                     semDriver = alvo is null && !Telas.VirtualInstalado;
                 }
                 var telas = Telas.Listar();

@@ -32,7 +32,8 @@ sealed class Preferencias
     public Posicao Posicao { get; set; } = Posicao.Direita;
     public int Fps { get; set; } = 120;
     public int Mbps { get; set; } = 80;
-    public bool TextoMaior { get; set; }
+    /// Escala dos textos no aparelho, em %. Acima de 200 tambem reduz a resolucao, porque o Windows limita a escala.
+    public int Tamanho { get; set; } = 200;
     public bool AceitarToque { get; set; } = true;
 
     static string Caminho => Path.Combine(Registro.Pasta, "config.json");

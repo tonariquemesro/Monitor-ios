@@ -29,7 +29,7 @@ Com Apple ID grátis, o app vence em 7 dias. Repita o passo 3 para renovar.
 Ligue o cabo, toque em **Confiar** no aparelho e abra o SegundaTela nos dois aparelhos. A imagem aparece sozinha.
 
 - Fechar a janela no PC não interrompe a transmissão. Para encerrar, use o ícone perto do relógio.
-- No iPhone os textos ficam pequenos. Marque **Textos e ícones maiores** no programa do PC.
+- Se os textos ficarem pequenos ou grandes demais, mude **Tamanho dos textos** no programa do PC. Só a tela do aparelho muda.
 - A primeira conexão de cada aparelho demora alguns segundos a mais, enquanto o Windows cria um monitor na resolução dele.
 - O tamanho dos textos também pode ser mudado em Configurações > Sistema > Tela do Windows.
 - O toque não funciona sobre janelas abertas como administrador. É uma proteção do Windows.

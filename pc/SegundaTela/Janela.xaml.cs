@@ -25,10 +25,10 @@ public partial class Janela : Window
         CPosicao.SelectedIndex = (int)_pref.Posicao;
         Selecionar(CFps, _pref.Fps);
         Selecionar(CQualidade, _pref.Mbps);
-        KTexto.IsChecked = _pref.TextoMaior;
+        Selecionar(CTamanho, _pref.Tamanho);
         KToque.IsChecked = _pref.AceitarToque;
         using (var k = Registry.CurrentUser.OpenSubKey(ChaveInicio)) KIniciar.IsChecked = k?.GetValue("SegundaTela") != null;
-        CPosicao.IsEnabled = !_pref.Espelhar;
+        CPosicao.IsEnabled = CTamanho.IsEnabled = !_pref.Espelhar;
         AtualizarPainelDriver();
         _pronta = true;
 
@@ -88,10 +88,10 @@ public partial class Janela : Window
         _pref.Posicao = (Posicao)CPosicao.SelectedIndex;
         _pref.Fps = Escolhido(CFps);
         _pref.Mbps = Escolhido(CQualidade);
-        _pref.TextoMaior = KTexto.IsChecked == true;
+        _pref.Tamanho = Escolhido(CTamanho);
         _pref.AceitarToque = KToque.IsChecked == true;
         _pref.Salvar();
-        CPosicao.IsEnabled = !_pref.Espelhar;
+        CPosicao.IsEnabled = CTamanho.IsEnabled = !_pref.Espelhar;
         AtualizarPainelDriver();
         if (sender != KToque) _sessao.Reiniciar();
     }

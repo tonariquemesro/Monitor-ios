@@ -4,7 +4,9 @@ $origem = Join-Path $PSScriptRoot 'SegundaTela'
 $destino = Join-Path $env:LOCALAPPDATA 'Programs\SegundaTela'
 if (-not (Test-Path "$origem\SegundaTela.exe")) { throw "Nao encontrei $origem\SegundaTela.exe" }
 
-Get-Process SegundaTela -ErrorAction SilentlyContinue | Where-Object Path -like "$destino\*" | Stop-Process -Force
+# O ffmpeg e filho do SegundaTela; os arquivos so ficam livres quando os dois terminam.
+$abertos = @(Get-Process SegundaTela, ffmpeg -ErrorAction SilentlyContinue | Where-Object Path -like "$destino\*")
+if ($abertos) { $abertos | Stop-Process -Force -ErrorAction SilentlyContinue; $abertos | Wait-Process -Timeout 15 -ErrorAction SilentlyContinue }
 New-Item -ItemType Directory -Force $destino | Out-Null
 Copy-Item "$origem\*" $destino -Recurse -Force
 
