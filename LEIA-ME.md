@@ -18,7 +18,7 @@ o [Codemagic](https://codemagic.io) (`codemagic.yaml`) e o GitHub Actions (`.git
 
 1. No Codemagic, abra o projeto e clique em **Start new build**.
 2. Quando terminar, baixe `SegundaTela.ipa` em **Artifacts**.
-3. Abra o [Impactor](https://github.com/khcrysalis/Impactor) no PC, ligue o aparelho pelo cabo, escolha o arquivo `.ipa` e entre com o seu Apple ID.
+3. Abra o [iloader](https://github.com/nab138/iloader) no PC, ligue o aparelho desbloqueado pelo cabo, entre com o seu Apple ID, selecione o aparelho e use **Import IPA**.
 4. No aparelho, ative **Ajustes > Privacidade e Segurança > Modo de Desenvolvedor** e reinicie.
 5. Em **Ajustes > Geral > VPN e Gerenciamento de Dispositivo**, confie no seu Apple ID.
 
