@@ -169,10 +169,12 @@ sealed class Sessao(Preferencias pref)
                 Monitor? alvo = null;
                 if (!pref.Espelhar)
                 {
-                    // Pares: o HEVC nao aceita dimensao impar.
-                    int Reduzir(int v) => pref.Tamanho > 200 ? v * 2 / 3 / 2 * 2 : v;
-                    alvo = await Telas.LigarVirtualAsync(Reduzir(ipad.largura), Reduzir(ipad.altura), fps, pref.Posicao, ct);
-                    if (alvo != null) Telas.AjustarEscala(alvo.Nome, pref.Tamanho);
+                    // O Windows recusa escalas que deixem menos de uns 600 pontos de altura. Nesse caso o mesmo tamanho
+                    // vem de uma resolucao menor a 100%, com dimensoes pares porque o HEVC nao aceita impares.
+                    bool reduzir = ipad.altura * 100 / pref.Tamanho < 600;
+                    int Medida(int v) => reduzir ? v * 100 / pref.Tamanho / 2 * 2 : v;
+                    alvo = await Telas.LigarVirtualAsync(Medida(ipad.largura), Medida(ipad.altura), fps, pref.Posicao, ct);
+                    if (alvo != null) Telas.AjustarEscala(alvo.Nome, reduzir ? 100 : pref.Tamanho);
                     semDriver = alvo is null && !Telas.VirtualInstalado;
                 }
                 var telas = Telas.Listar();

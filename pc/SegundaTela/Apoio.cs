@@ -32,7 +32,7 @@ sealed class Preferencias
     public Posicao Posicao { get; set; } = Posicao.Direita;
     public int Fps { get; set; } = 120;
     public int Mbps { get; set; } = 80;
-    /// Escala dos textos no aparelho, em %. Acima de 200 tambem reduz a resolucao, porque o Windows limita a escala.
+    /// Tamanho dos textos no aparelho, em %.
     public int Tamanho { get; set; } = 200;
     public bool AceitarToque { get; set; } = true;
 

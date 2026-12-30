@@ -42,7 +42,7 @@
       </ComboBox>
       <Label Target="{Binding ElementName=CTamanho}" Grid.Row="4" Content="_Tamanho dos textos" VerticalAlignment="Center" Padding="0"/>
       <ComboBox x:Name="CTamanho" Grid.Row="4" Grid.Column="1" Margin="0,4" SelectionChanged="Mudou">
-        <ComboBoxItem Content="Pequeno" Tag="125"/><ComboBoxItem Content="Médio" Tag="150"/><ComboBoxItem Content="Grande" Tag="200"/><ComboBoxItem Content="Enorme (menos nítido)" Tag="300"/>
+        <ComboBoxItem Content="Pequeno" Tag="125"/><ComboBoxItem Content="Médio" Tag="150"/><ComboBoxItem Content="Grande" Tag="200"/><ComboBoxItem Content="Enorme (cabe menos)" Tag="250"/>
       </ComboBox>
     </Grid>
 
