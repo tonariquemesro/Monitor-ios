@@ -1,0 +1,58 @@
+# SegundaTela
+
+Usa um iPad ou iPhone como segunda tela do Windows pelo cabo, a até 120 Hz, com toque e Apple Pencil.
+
+Os 120 Hz dependem do aparelho: iPad Pro e iPhone Pro têm tela ProMotion; os demais costumam ficar em 60 Hz.
+
+## Instalar no PC
+
+1. Abra `publicado\Instalar.cmd`. Ele cria o atalho na área de trabalho.
+2. Na janela do programa, clique em **Instalar o driver** e aceite a permissão de administrador. É só na primeira vez.
+
+O PC precisa do suporte da Apple para cabo USB, que vem com o iTunes ou com o app Dispositivos Apple da Microsoft Store.
+
+## Instalar no iPhone ou iPad
+
+O app só pode ser compilado em um Mac. O arquivo `.github/workflows/ipad.yml` faz isso em um Mac na nuvem do GitHub.
+
+1. Envie este projeto para um repositório no GitHub.
+2. Na aba **Actions**, abra a última execução de "App do iPhone e iPad" e baixe `SegundaTela-ipa`.
+3. Instale o Sideloadly no PC, ligue o aparelho pelo cabo, arraste o arquivo `.ipa` e entre com o seu Apple ID.
+4. No aparelho, ative **Ajustes > Privacidade e Segurança > Modo de Desenvolvedor** e reinicie.
+5. Em **Ajustes > Geral > VPN e Gerenciamento de Dispositivo**, confie no seu Apple ID.
+
+Com Apple ID grátis, o app vence em 7 dias. Repita o passo 3 para renovar.
+
+## Usar
+
+Ligue o cabo, toque em **Confiar** no aparelho e abra o SegundaTela nos dois aparelhos. A imagem aparece sozinha.
+
+- Fechar a janela no PC não interrompe a transmissão. Para encerrar, use o ícone perto do relógio.
+- No iPhone os textos ficam pequenos. Marque **Textos e ícones maiores** no programa do PC.
+- A primeira conexão de cada aparelho demora alguns segundos a mais, enquanto o Windows cria um monitor na resolução dele.
+- O tamanho dos textos também pode ser mudado em Configurações > Sistema > Tela do Windows.
+- O toque não funciona sobre janelas abertas como administrador. É uma proteção do Windows.
+- Vídeos protegidos (Netflix e outros) podem aparecer pretos.
+
+## HDMI (só no iPad)
+
+O iPad não tem entrada HDMI, e um cabo HDMI para USB-C ligado direto não mostra imagem. É preciso uma placa de captura
+USB-C do tipo UVC: ligue o HDMI do PC na placa, a placa no iPad, e toque em **Usar placa de captura HDMI** no app.
+Nesse modo o Windows vê um monitor comum e o programa do PC não é usado. A taxa máxima é a da placa, e não há toque.
+
+## Problemas
+
+O registro fica em `%APPDATA%\SegundaTela\log.txt`.
+
+Para remover o monitor virtual, rode em um terminal de administrador: `SegundaTela.exe --remover-driver`
+
+## Para quem for mexer no código
+
+| Pasta | Conteúdo |
+|---|---|
+| `pc/SegundaTela` | Programa do Windows (C#, .NET 9). `pc/Gerar.ps1` recria a pasta `publicado`. |
+| `pc/driver` | [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) 26.12.3, sem alterações. |
+| `ipad` | App do iPhone e iPad (Swift, iOS 17 ou mais novo). |
+| `ferramentas` | Um iPad e um PC simulados, para testar um lado sem o outro. |
+
+Teste sem iPad: rode `python ferramentas/ipad_falso.py` e, em outro terminal, `SegundaTela.exe --teste --tcp 127.0.0.1:27500`.

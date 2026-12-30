@@ -1,0 +1,10 @@
+bin/
+obj/
+saida/
+Payload/
+*.ipa
+*.xcodeproj/
+ipad/Info.plist
+*.hevc
+/publicado/
+__pycache__/
