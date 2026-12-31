@@ -8,6 +8,7 @@ namespace SegundaTela;
 sealed class Refinador : IDisposable
 {
     const int QuadroNitido = 12_000;  // bytes: abaixo disto o codificador ja nao tem o que melhorar
+    const int Iguais = 3;             // no p1 nem uma tela parada fica abaixo do limite; ai basta o tamanho parar de cair
     const int MaxExtras = 40;
 
     sealed class Ponto : Forms.Form
@@ -27,7 +28,7 @@ sealed class Refinador : IDisposable
     readonly Ponto _ponto;
     readonly ManualResetEventSlim _pronto = new();
     long _ultimoQuadro;
-    int _ultimoTamanho, _extras;
+    int _ultimoTamanho, _extras, _iguais;
     volatile bool _comecou;
 
     public Refinador(Monitor m)
@@ -55,7 +56,8 @@ sealed class Refinador : IDisposable
     public void Anotar(int tamanho)
     {
         _comecou = true;
-        Volatile.Write(ref _ultimoTamanho, tamanho);
+        int antes = Interlocked.Exchange(ref _ultimoTamanho, tamanho);
+        Volatile.Write(ref _iguais, Math.Abs(tamanho - antes) <= antes / 50 ? _iguais + 1 : 0);
         // Um quadro que chega logo apos outro e movimento de verdade, e renova a cota de extras.
         if (Stopwatch.GetElapsedTime(Interlocked.Exchange(ref _ultimoQuadro, Stopwatch.GetTimestamp())).TotalMilliseconds < 10)
             Volatile.Write(ref _extras, 0);
@@ -66,7 +68,7 @@ sealed class Refinador : IDisposable
         // Ate o primeiro quadro, muda sempre: a captura de uma tela parada so comeca quando algo se mexe nela.
         if (_comecou)
         {
-            if (Volatile.Read(ref _ultimoTamanho) <= QuadroNitido || Volatile.Read(ref _extras) >= MaxExtras) return;
+            if (Volatile.Read(ref _ultimoTamanho) <= QuadroNitido || Volatile.Read(ref _iguais) >= Iguais || Volatile.Read(ref _extras) >= MaxExtras) return;
             if (Stopwatch.GetElapsedTime(Interlocked.Read(ref _ultimoQuadro)).TotalMilliseconds < 12) return;
         }
         Interlocked.Increment(ref _extras);

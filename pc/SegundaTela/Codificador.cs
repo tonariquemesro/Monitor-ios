@@ -44,7 +44,8 @@ sealed class Codificador : IDisposable
         var psi = new ProcessStartInfo(exe,
             $"-hide_banner -loglevel warning -nostats -init_hw_device d3d11va=dx:{m.Adaptador} -filter_hw_device dx " +
             $"-filter_complex \"{filtro}\" -fps_mode passthrough {codec} -bsf:v hevc_metadata=level=5.2 " +
-            "-an -f flv -flvflags no_duration_filesize -flush_packets 1 pipe:1")
+            // Com a fila padrao, um aparelho atrasado receberia 13 quadros velhos antes do atual; assim sao 6.
+            "-thread_queue_size 1 -an -f flv -flvflags no_duration_filesize -flush_packets 1 pipe:1")
         {
             RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
             UseShellExecute = false, CreateNoWindow = true,

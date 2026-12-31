@@ -12,7 +12,7 @@ record Medidas(int Fps, double Mbps, double LatenciaMs);
 /// Cuida de um aparelho: conecta no app dele, liga um monitor virtual e transmite ate o cabo sair.
 sealed class Sessao(Preferencias pref, Aparelho aparelho, Func<int, int> pegarVaga, Action<int> devolverVaga)
 {
-    const int MaxQuadrosPendentes = 6;
+    const int MaxQuadrosPendentes = 4;
 
     public event Action<Estado>? AoMudar;
     public event Action<Medidas>? AoMedir;
@@ -115,6 +115,7 @@ sealed class Sessao(Preferencias pref, Aparelho aparelho, Func<int, int> pegarVa
     {
         var ct = fim.Token;
         Avisar(new(Fase.Conectando, "Preparando a tela.", ipad));
+        Registro.Escrever($"{aparelho.Tipo}: app versao {ipad.versao}");
 
         int fps = Math.Min(pref.Fps, ipad.hz);
         using var toque = new EntradaToque();
@@ -122,6 +123,7 @@ sealed class Sessao(Preferencias pref, Aparelho aparelho, Func<int, int> pegarVa
         var envio = new long[1024];
         int confirmados = 0;
         double somaLat = 0;
+        int mostrados = -1; // o app antigo nao informa
         long bytes = 0;
         Codificador? atual = null;
         bool semDriver = false;
@@ -143,6 +145,11 @@ sealed class Sessao(Preferencias pref, Aparelho aparelho, Func<int, int> pegarVa
                     case Protocolo.Toque when pref.AceitarToque:
                         toque.Receber(dados);
                         break;
+                    case Protocolo.Saude when dados.Length == 6:
+                        Volatile.Write(ref mostrados, BinaryPrimitives.ReadUInt16LittleEndian(dados));
+                        int falhasVideo = BinaryPrimitives.ReadUInt16LittleEndian(dados.AsSpan(2)), voltas = BinaryPrimitives.ReadUInt16LittleEndian(dados.AsSpan(4));
+                        if (falhasVideo + voltas > 0) Registro.Escrever($"{aparelho.Tipo}: video se recuperou ({falhasVideo} quadros recusados, {voltas} paradas do decodificador)");
+                        break;
                     case Protocolo.PedirChave:
                         Registro.Escrever($"{aparelho.Tipo} pediu um quadro completo");
                         Volatile.Read(ref atual)?.Dispose(); // reiniciar o codificador gera um quadro completo
@@ -160,7 +167,8 @@ sealed class Sessao(Preferencias pref, Aparelho aparelho, Func<int, int> pegarVa
                 double seg = Stopwatch.GetElapsedTime(inicio).TotalSeconds;
                 int n; double lat;
                 lock (envio) { n = confirmados; lat = somaLat; confirmados = 0; somaLat = 0; }
-                AoMedir?.Invoke(new((int)Math.Round(n / seg), Interlocked.Exchange(ref bytes, 0) * 8 / seg / 1e6, n > 0 ? lat / n : 0));
+                int vistos = Volatile.Read(ref mostrados);
+                AoMedir?.Invoke(new(vistos >= 0 ? vistos : (int)Math.Round(n / seg), Interlocked.Exchange(ref bytes, 0) * 8 / seg / 1e6, n > 0 ? lat / n : 0));
             }
         }
 

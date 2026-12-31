@@ -16,9 +16,10 @@ static class Protocolo
 
     // iPad -> PC
     public const byte Ola = 0x10;          // JSON
-    public const byte Confirmacao = 0x11;  // u32 sequencia do quadro entregue a tela
+    public const byte Confirmacao = 0x11;  // u32 sequencia do quadro ja decodificado
     public const byte Toque = 0x12;        // u8 n, n x 12 bytes
     public const byte PedirChave = 0x13;
+    public const byte Saude = 0x14;        // uma vez por segundo: u16 quadros mostrados, u16 falhas, u16 recuperacoes
 
     public const int TamanhoMaximoRecebido = 64 * 1024;
 
