@@ -12,7 +12,7 @@ final class TelaPrincipal: UIViewController {
     private var ritmo: CADisplayLink?
     private var tamanhoVideo = CGSize.zero
     private var ids: [ObjectIdentifier: UInt8] = [:]
-    private var ultimoPedido = Date.distantPast
+    private var ultimaSaude = 0.0
 
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { transmitindo }
@@ -70,7 +70,16 @@ final class TelaPrincipal: UIViewController {
         ligarServidor()
     }
 
-    @objc private func marcarRitmo() {}
+    @objc private func marcarRitmo() {
+        video.mostrar()
+        let agora = CACurrentMediaTime()
+        guard agora - ultimaSaude >= 1 else { return }
+        ultimaSaude = agora
+        let s = video.consultarSaude()
+        var d = Data()
+        for v in [s.mostrados, s.falhas, s.recuperacoes] { d.anexar(UInt16(min(v, 65535))) }
+        servidor.enviar(montar(Tipo.saude, d))
+    }
 
     /// No iPhone, a camera e os cantos cobririam a barra lateral e as janelas do Windows, entao a imagem
     /// ocupa so a parte livre da largura. No iPad ela ocupa a tela inteira.
@@ -88,7 +97,13 @@ final class TelaPrincipal: UIViewController {
     func parar() { servidor.parar() }
 
     private func ligarServidor() {
-        _ = video // cria na thread principal; depois disso so a thread de leitura usa
+        _ = video // cria na thread principal
+        video.aoConfirmar = { [unowned self] seq in
+            var d = Data()
+            d.anexar(seq)
+            servidor.enviar(montar(Tipo.confirmacao, d))
+        }
+        video.aoPrecisarDeChave = { [unowned self] in servidor.enviar(montar(Tipo.pedirChave)) }
         servidor.aoConectar = { [unowned self] in DispatchQueue.main.sync { self.apresentacao() } }
         servidor.aoReceber = { [unowned self] tipo, d in receber(tipo, d) }
         servidor.aoDesconectar = { [unowned self] in
@@ -128,12 +143,7 @@ final class TelaPrincipal: UIViewController {
                 }
             }
         case Tipo.quadro where d.count > 5:
-            let r = video.mostrar(d.subdata(in: 5..<d.count), chave: d[0] == 1)
-            servidor.enviar(montar(Tipo.confirmacao, d.subdata(in: 1..<5)))
-            if r == .precisaDeChave, Date().timeIntervalSince(ultimoPedido) > 1 {
-                ultimoPedido = Date()
-                servidor.enviar(montar(Tipo.pedirChave))
-            }
+            video.receber(d.subdata(in: 5..<d.count), chave: d[0] == 1, seq: d.u32(1))
         default: break
         }
     }

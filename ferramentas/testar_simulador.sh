@@ -16,7 +16,7 @@ xcrun simctl io "$ID" screenshot "$NOME-espera.png"
 (sleep 12 && xcrun simctl io "$ID" screenshot "$NOME-video.png") &
 R=0
 python3 ../ferramentas/simular_pc.py 25 2>&1 | tee "resultado-$NOME.txt" || R=1
-tail -3 "resultado-$NOME.txt" | sed "s/^/::notice::/"
+tail -5 "resultado-$NOME.txt" | sed "s/^/::notice::/"
 wait
 xcrun simctl shutdown "$ID"
 exit $R

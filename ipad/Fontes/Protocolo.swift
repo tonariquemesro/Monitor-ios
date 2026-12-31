@@ -9,6 +9,7 @@ enum Tipo {
     static let confirmacao: UInt8 = 0x11
     static let toque: UInt8 = 0x12
     static let pedirChave: UInt8 = 0x13
+    static let saude: UInt8 = 0x14
 }
 
 let portaPadrao: UInt16 = 27500
