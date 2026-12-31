@@ -12,8 +12,10 @@ xcodebuild -project SegundaTela.xcodeproj -scheme SegundaTela -configuration Deb
 xcrun simctl install "$ID" saida/Build/Products/Debug-iphonesimulator/SegundaTela.app
 xcrun simctl launch "$ID" br.segundatela.ipad
 sleep 5
-xcrun simctl io "$ID" screenshot "$NOME-espera.png"
-(sleep 12 && xcrun simctl io "$ID" screenshot "$NOME-video.png") &
+# A foto as vezes nunca termina; ela serve so para conferir com os olhos, entao nao pode segurar o teste.
+foto() { perl -e 'alarm 25; exec @ARGV' xcrun simctl io "$ID" screenshot "$1" || echo "sem a foto $1"; }
+foto "$NOME-espera.png"
+(sleep 12 && foto "$NOME-video.png") &
 R=0
 python3 ../ferramentas/simular_pc.py 25 2>&1 | tee "resultado-$NOME.txt" || R=1
 tail -5 "resultado-$NOME.txt" | sed "s/^/::notice::/"
