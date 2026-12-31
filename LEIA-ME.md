@@ -57,7 +57,10 @@ Desligue o Acesso Pessoal no iPhone ou, no Windows, desative o adaptador "Apple 
 **O aparelho não aparece quando ligado em um hub.** A entrada do hub e o cabo precisam passar dados. Em muitos hubs a entrada tipo C
 (marcada PD) serve só para o carregador: use uma das entradas USB comuns. Em hub USB 2.0, os aparelhos dividem a mesma velocidade.
 
-O registro fica em `%APPDATA%\SegundaTela\log.txt`.
+**A imagem congela no aparelho.** O app 0.1.0 podia travar depois de alguns minutos. Clique em **Instalar** para passar para o 0.2 ou mais novo,
+que se recupera sozinho. O número de quadros/s na janela do PC é o que o aparelho realmente mostrou.
+
+O registro fica em `%APPDATA%\SegundaTela\log.txt`, com a versão do app e um resumo por minuto de uso.
 
 Para remover o monitor virtual, rode em um terminal de administrador: `SegundaTela.exe --remover-driver`
 
