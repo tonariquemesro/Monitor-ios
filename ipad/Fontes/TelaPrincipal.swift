@@ -118,6 +118,7 @@ final class TelaPrincipal: UIViewController {
     private func apresentacao() -> Data {
         let tela = view.window?.windowScene?.screen ?? UIScreen.main
         view.layoutIfNeeded()
+        video.folga = tela.maximumFramesPerSecond > 60 ? 2 : 1 // a 60 Hz cada imagem na fila custaria 17 ms de atraso
         let n = tela.nativeBounds.size
         // Pontos da area livre convertidos para pixels reais, em multiplos de 4.
         let escala = max(n.width, n.height) / max(view.bounds.width, view.bounds.height, 1)

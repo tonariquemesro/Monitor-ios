@@ -17,7 +17,7 @@ final class CamadaVideo: UIView {
     required init?(coder: NSCoder) { fatalError("sem storyboard") }
 }
 
-/// Decodifica HEVC no chip do aparelho e entrega a tela so a imagem mais nova a cada atualizacao dela.
+/// Decodifica HEVC no chip do aparelho e entrega uma imagem a cada atualizacao da tela.
 ///
 /// A confirmacao ao PC sai depois de decodificar: se o chip nao acompanha, o PC manda menos em vez de formar fila.
 /// Se o chip der erro ou parar de responder, a decodificacao recomeca do zero com um quadro completo.
@@ -27,6 +27,9 @@ final class Video {
 
     var aoConfirmar: ((UInt32) -> Void)?
     var aoPrecisarDeChave: (() -> Void)?
+    /// Imagens que podem esperar a vez. Os quadros chegam em ritmo irregular: sem folga, dois na mesma atualizacao
+    /// da tela viram um quadro perdido e, logo depois, uma atualizacao sem nada novo, que se ve como engasgo.
+    var folga = 2
 
     private let saida: AVSampleBufferVideoRenderer // so na thread principal
     private var formatoImagem: CMVideoFormatDescription? // so na thread principal
@@ -39,7 +42,7 @@ final class Video {
     private var esperandoChave = true
     private var pendentes: Set<UInt32> = []
     private var ultimaResposta = 0.0, ultimoPedido = 0.0
-    private var pronta: CVPixelBuffer?
+    private var prontas: [CVPixelBuffer] = []
     private var saude = Saude()
 
     init(_ camada: AVSampleBufferDisplayLayer) { saida = camada.sampleBufferRenderer }
@@ -48,7 +51,7 @@ final class Video {
     func reiniciar() {
         trava.lock()
         formato = nil
-        pronta = nil
+        prontas = []
         _ = descartarSessao()
         trava.unlock()
     }
@@ -135,7 +138,8 @@ final class Video {
         ultimaResposta = CACurrentMediaTime()
         var soltos: Set<UInt32> = []
         if status == noErr {
-            if let imagem { pronta = imagem }
+            if let imagem { prontas.append(imagem) }
+            if prontas.count > folga { prontas.removeFirst() }
         } else {
             NSLog("SegundaTela: quadro recusado (%d)", status)
             saude.falhas += 1
@@ -174,8 +178,7 @@ final class Video {
     /// Chamado na thread principal a cada atualizacao da tela.
     func mostrar() {
         trava.lock()
-        let imagem = pronta
-        pronta = nil
+        let imagem = prontas.isEmpty ? nil : prontas.removeFirst()
         var soltos: Set<UInt32> = []
         let travou = !pendentes.isEmpty && CACurrentMediaTime() - ultimaResposta > 1
         if travou {

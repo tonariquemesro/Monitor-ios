@@ -12,7 +12,7 @@ record Medidas(int Fps, double Mbps, double LatenciaMs);
 /// Cuida de um aparelho: conecta no app dele, liga um monitor virtual e transmite ate o cabo sair.
 sealed class Sessao(Preferencias pref, Aparelho aparelho, Func<int, int> pegarVaga, Action<int> devolverVaga)
 {
-    const int MaxQuadrosPendentes = 4;
+    const int MaxQuadrosPendentes = 3;
 
     public event Action<Estado>? AoMudar;
     public event Action<Medidas>? AoMedir;
@@ -160,6 +160,8 @@ sealed class Sessao(Preferencias pref, Aparelho aparelho, Func<int, int> pegarVa
 
         async Task MedirAsync()
         {
+            // Uma linha por minuto de uso, para saber depois o que acontecia quando algo travou.
+            int seguidos = 0, movimento = 0, somaDec = 0, somaVistos = 0;
             while (true)
             {
                 long inicio = Stopwatch.GetTimestamp();
@@ -168,6 +170,12 @@ sealed class Sessao(Preferencias pref, Aparelho aparelho, Func<int, int> pegarVa
                 int n; double lat;
                 lock (envio) { n = confirmados; lat = somaLat; confirmados = 0; somaLat = 0; }
                 int vistos = Volatile.Read(ref mostrados);
+                if (n >= 50) { movimento++; somaDec += n; somaVistos += vistos; }
+                if (++seguidos == 60)
+                {
+                    if (movimento > 0) Registro.Escrever($"{aparelho.Tipo}: {movimento} s de movimento no ultimo minuto, {somaDec / movimento} quadros/s decodificados, {somaVistos / movimento} mostrados");
+                    seguidos = movimento = somaDec = somaVistos = 0;
+                }
                 AoMedir?.Invoke(new(vistos >= 0 ? vistos : (int)Math.Round(n / seg), Interlocked.Exchange(ref bytes, 0) * 8 / seg / 1e6, n > 0 ? lat / n : 0));
             }
         }
